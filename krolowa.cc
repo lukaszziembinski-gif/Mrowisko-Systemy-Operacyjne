@@ -14,7 +14,6 @@
 
 int main()
 {
-    semaphore sem(SEM_NAME, O_CREAT | O_EXCL, 0600, MAX_MROWKI);
 
     // Automatyczne usuwanie procesow zombie
     if (signal(SIGCHLD, SIG_IGN) == SIG_ERR)
@@ -22,7 +21,11 @@ int main()
         perror("signal");
         return 1;
     }
+    semaphore sem(SEM_NAME, O_CREAT | O_EXCL, 0600, MAX_MROWKI);
 
+    // okres legowy co jakis interval,
+    // obsluga zwiekszenia mrowiska
+    // obsluga zakonczenia dzialania SIGTERM/SIGINT
     for (;;)
     {
         // Oczekiwanie na wolne miejsce w mrowisku
@@ -33,10 +36,9 @@ int main()
         if (pid == 0)
         {
             // Argumenty przekazywane do mrowki
-            char *args[] = {
-                "mrowka",
-                SEM_NAME,
-                NULL};
+            char worker[] = "mrowka";
+            char semaphore_name[] = SEM_NAME;
+            char *args[] = {worker, semaphore_name};
 
             // Uruchomienie programu mrowki
             execv("./mrowka", args);
@@ -57,8 +59,6 @@ int main()
     }
 
     // Usuniecie semafora
-    sem_close(sem);
-    sem_unlink(SEM_NAME);
-
+    sem.remove();
     return 1;
 }
