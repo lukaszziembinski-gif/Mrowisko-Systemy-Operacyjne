@@ -10,20 +10,28 @@
 #include <iostream>
 #include <csignal>
 
-
 #define MAX_MROWKI 10
 #define SEM_NAME "/mrowki"
 #define TINK 5
 
-int aktualnaLiczbaMrowek = MAX_MROWKI;
+static bool zwiekszenieLiczbyMrowek = 0;
+static bool koniecProgramu = 0;
 
-void sygnal(int sig) {
-    if (sig == SIGUSR1) {
+extern "C"
+{
 
-        if(aktualnaLiczbaMrowek+2>MAX_MROWKI*2)
-        
+    void sygnal(int sig)
+    {
+        if (sig == SIGUSR1)
+        {
+            zwiekszenieLiczbyMrowek = 1;
+            return;
+        }
+        if (sig == SIGTERM || sig == SIGINT)
+        {
+            koniecProgramu = 1;
+        }
     }
-
 }
 
 int main()
@@ -35,13 +43,33 @@ int main()
         return 1;
     }
     signal(SIGUSR1, sygnal);
+    signal(SIGTERM, sygnal);
+    signal(SIGINT, sygnal);
+
     semaphore sem(SEM_NAME, O_CREAT | O_EXCL, 0600, MAX_MROWKI);
 
+    int aktualnaLiczbaMrowek = MAX_MROWKI;
+
     // okres legowy co jakis interval, zrobione
-    // obsluga zwiekszenia mrowiska
-    // obsluga zakonczenia dzialania SIGTERM/SIGINT
-    for (;;sleep(TINK))
+    // obsluga zwiekszenia mrowiska,zrobione
+    // obsluga zakonczenia dzialania SIGTERM/SIGINT, zrobione
+
+    for (;; sleep(TINK))
     {
+        if (zwiekszenieLiczbyMrowek)
+        {
+            zwiekszenieLiczbyMrowek = 0;
+            if (aktualnaLiczbaMrowek + 2 < MAX_MROWKI * 2)
+            {
+                sem.post();
+                sem.post();
+                aktualnaLiczbaMrowek += 2;
+            }
+        }
+        if (koniecProgramu)
+        {
+            break;
+        }
         // Oczekiwanie na wolne miejsce w mrowisku
         sem.wait();
 
