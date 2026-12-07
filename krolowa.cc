@@ -8,25 +8,39 @@
 
 #include "Semaphore.h"
 #include <iostream>
+#include <csignal>
 
-#define MAX_MROWKI 3
+
+#define MAX_MROWKI 10
 #define SEM_NAME "/mrowki"
+#define TINK 5
+
+int aktualnaLiczbaMrowek = MAX_MROWKI;
+
+void sygnal(int sig) {
+    if (sig == SIGUSR1) {
+
+        if(aktualnaLiczbaMrowek+2>MAX_MROWKI*2)
+        
+    }
+
+}
 
 int main()
 {
-
     // Automatyczne usuwanie procesow zombie
     if (signal(SIGCHLD, SIG_IGN) == SIG_ERR)
     {
         perror("signal");
         return 1;
     }
+    signal(SIGUSR1, sygnal);
     semaphore sem(SEM_NAME, O_CREAT | O_EXCL, 0600, MAX_MROWKI);
 
-    // okres legowy co jakis interval,
+    // okres legowy co jakis interval, zrobione
     // obsluga zwiekszenia mrowiska
     // obsluga zakonczenia dzialania SIGTERM/SIGINT
-    for (;;)
+    for (;;sleep(TINK))
     {
         // Oczekiwanie na wolne miejsce w mrowisku
         sem.wait();
