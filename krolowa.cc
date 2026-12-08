@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <signal.h>
+#include <sys/wait.h>
 
 #include "Semaphore.h"
 #include <iostream>
@@ -14,8 +15,9 @@
 #define SEM_NAME "/mrowki"
 #define TINK 5
 
-static bool zwiekszenieLiczbyMrowek = 0;
-static bool koniecProgramu = 0;
+static int aktualnaLiczbaMrowek = 0;
+static int nowaMaksymalnaLiczbaMrowek = MAX_MROWKI;
+static bool koniecProgramu = false;
 
 extern "C"
 {
@@ -24,12 +26,31 @@ extern "C"
     {
         if (sig == SIGUSR1)
         {
-            zwiekszenieLiczbyMrowek = 1;
+            nowaMaksymalnaLiczbaMrowek += 2;
             return;
         }
         if (sig == SIGTERM || sig == SIGINT)
         {
-            koniecProgramu = 1;
+            koniecProgramu = true;
+            return;
+        }
+        if (sig == SIGCHLD)
+        {
+            int status;
+            pid_t resolut;
+            while ((resolut = waitpid(-1, &status, WNOHANG)) != 0)
+            {
+                if (resolut > 0)
+                {
+                    aktualnaLiczbaMrowek--;
+                    continue;
+                }
+                if (resolut == -1)
+                {
+                    perror("waitpid failure");
+                    break;
+                }
+            }
         }
     }
 }
@@ -37,57 +58,44 @@ extern "C"
 int main()
 {
     // Automatyczne usuwanie procesow zombie
-    if (signal(SIGCHLD, SIG_IGN) == SIG_ERR)
+    if (signal(SIGCHLD, sygnal))
     {
         perror("signal");
         return 1;
     }
-    signal(SIGUSR1, sygnal);
-    signal(SIGTERM, sygnal);
-    signal(SIGINT, sygnal);
-
-    semaphore sem(SEM_NAME, O_CREAT | O_EXCL, 0600, MAX_MROWKI);
-
-    int aktualnaLiczbaMrowek = MAX_MROWKI;
-
-    // okres legowy co jakis interval, zrobione
-    // obsluga zwiekszenia mrowiska,zrobione
-    // obsluga zakonczenia dzialania SIGTERM/SIGINT, zrobione
-
-    for (;; sleep(TINK))
+    if (signal(SIGUSR1, sygnal))
     {
-        if (zwiekszenieLiczbyMrowek)
+        perror("signal");
+        return 1;
+    }
+    if (signal(SIGTERM, sygnal))
+    {
+        perror("signal");
+        return 1;
+    }
+    if (signal(SIGINT, sygnal))
+    {
+        perror("signal");
+        return 1;
+    }
+
+    for (; !koniecProgramu;)
+    {
+
+        if (aktualnaLiczbaMrowek == nowaMaksymalnaLiczbaMrowek)
         {
-            zwiekszenieLiczbyMrowek = 0;
-            if (aktualnaLiczbaMrowek + 2 < MAX_MROWKI * 2)
-            {
-                sem.post();
-                sem.post();
-                aktualnaLiczbaMrowek += 2;
-            }
+            sleep(TINK);
+            continue;
         }
-        if (koniecProgramu)
-        {
-            break;
-        }
-        // Oczekiwanie na wolne miejsce w mrowisku
-        sem.wait();
 
         pid_t pid = fork();
-
         if (pid == 0)
         {
-            // Argumenty przekazywane do mrowki
-            char worker[] = "mrowka";
-            char semaphore_name[] = SEM_NAME;
-            char *args[] = {worker, semaphore_name};
 
             // Uruchomienie programu mrowki
-            execv("./mrowka", args);
-
+            execl("./mrowka", "mrowka", static_cast<char *>(nullptr));
             // Obsluga bledu execv
             perror("execv");
-            sem.post();
             return 1;
         }
 
@@ -95,12 +103,11 @@ int main()
         {
             // Obsluga bledu fork
             perror("fork");
-            sem.post();
             break;
         }
+        aktualnaLiczbaMrowek++;
     }
 
     // Usuniecie semafora
-    sem.remove();
     return 1;
 }

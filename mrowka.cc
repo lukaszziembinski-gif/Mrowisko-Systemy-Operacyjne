@@ -5,23 +5,11 @@
 
 #include "Semaphore.h"
 
-int main(int argc, char *argv[])
+int main()
 {
-
-    if (argc < 2)
-    {
-        printf("Nie przekazano nazwy semafora\n");
-        return 1;
-    }
-
-    // Otwarcie semafora przekazanego przez krolowa
-    semaphore sem(argv[1]);
 
     // Wykonywanie zadania
     sleep(5);
-
-    // Zwolnienie miejsca dla kolejnej mrowki
-    sem.post();
 
     return 0;
 }
