@@ -7,6 +7,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <iostream>
 #include <cstddef>
 #include <string>
 #include <system_error>
@@ -75,9 +76,11 @@ int main()
         {
         case SIGUSR1:
             nowaMaksymalnaLiczbaMrowek += 2;
+            std::cout << "krolowa:Otrzymano sygnal SIGUSR1 oebcna liczba mrowek" << nowaMaksymalnaLiczbaMrowek << std::endl;
             continue;
         case SIGTERM:
         case SIGINT:
+            std::cout << "krolowa:Otrzymano sygnal SIGTERM/SIGINT" << std::endl;
             return 2;
         case SIGCHLD:
         {
@@ -87,6 +90,7 @@ int main()
                 if (resolut > 0)
                 {
                     childList.erase(resolut);
+                    std::cout << resolut << ":Proces zakonczyl sie" << std::endl;
                     continue;
                 }
                 if (resolut == -1)
@@ -124,15 +128,18 @@ int main()
             char *args[] = {worker, semaphore_name, iteration_arg.data(), work_time_arg.data(), nullptr};
 
             execv("./mrowka", args);
+            std::cout << "krolowa:Polecenie execv() zwrocilo blad" << std::endl;
             perror("execv");
             return 1;
         }
 
         else if (pid < 0)
         {
+            std::cout << "krolowa:Funkcja fork nie powiodla sie Kod bledu:" << pid;
             perror("fork");
             break;
         }
+        std::cout << pid << ":Utworzono nowy proces" << std::endl;
         childList.insert(pid);
     }
 
