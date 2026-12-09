@@ -1,21 +1,25 @@
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
-#include <semaphore.h>
-#include <fcntl.h>
-#include <errno.h>
-#include <signal.h>
 #include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <cstddef>
+#include <string>
+#include <system_error>
+#include <unordered_set>
 
 #include "Semaphore.h"
-#include <iostream>
-#include <csignal>
-#include <unordered_set>
-#include <exception>
 
 #define MAX_MROWKI 10
 #define SEM_NAME "/mrowki"
+#define SPICH_POJ 2
 #define TINK 5
+#define MAX_ITER 10
+#define MAX_T_PRACY 5
 
 void shoutdown(std::unordered_set<pid_t> &childList)
 {
@@ -52,6 +56,8 @@ int main()
 {
     std::unordered_set<pid_t> childList;
     std::size_t nowaMaksymalnaLiczbaMrowek = MAX_MROWKI;
+
+    semaphore sem("spichlerz", O_CREAT | O_EXCL, 0600, SPICH_POJ);
 
     sigset_t old_mask;
     sigset_t set;
@@ -106,7 +112,18 @@ int main()
                 exit(1);
             }
 
-            execl("./mrowka", "mrowka", static_cast<char *>(nullptr));
+            char worker[] = "mrowka";
+            char semaphore_name[] = SEM_NAME;
+
+            srand(time(0));
+            int iteration = rand() % MAX_ITER;
+            int timeOfWork = rand() % MAX_T_PRACY;
+            std::string iteration_arg = std::to_string(iteration);
+            std::string work_time_arg = std::to_string(timeOfWork);
+
+            char *args[] = {worker, semaphore_name, iteration_arg.data(), work_time_arg.data(), nullptr};
+
+            execv("./mrowka", args);
             perror("execv");
             return 1;
         }

@@ -53,8 +53,7 @@ czasu oczekiwania `Tc` oraz przy kończeniu symulacji.
 
 ### 2.3. Królowa i reprodukcja
 
-Królowa jest osobnym procesem. Co `Tink` podejmuje próbę utworzenia jak
-największej liczby nowych robotnic w ramach dostępnych zasobów. Larwy są
+Królowa jest osobnym procesem. Co `Tink` podejmuje próbę utworzenia robotnicy. Larwy są
 przekształcane bezpośrednio w nowe procesy robotnic. Komora lęgowa ma
 `Kcurrent` miejsc, niezależnych od miejsc w spichlerzu. Narodziny wymagają wolnego
 miejsca w komorze lęgowej i dostępnego limitu całkowitej populacji robotnic
