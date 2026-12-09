@@ -26,18 +26,19 @@ private:
     }
 
     std::string semName;
+    bool remove;
     sem_t *handle;
 
 public:
     explicit semaphore(const std::string &name)
-        : semName(name)
+        : semName(name), remove(false), handle(NULL)
     {
         handle = check_handle(sem_open(semName.c_str(), 0));
     }
 
     semaphore(const std::string &name, int flags, mode_t mode,
               unsigned int initial_count)
-        : semName(name)
+        : semName(name), remove(true), handle(NULL)
     {
         constexpr int allowed = O_CREAT | O_EXCL;
 
@@ -51,9 +52,16 @@ public:
 
     ~semaphore()
     {
+        if (handle == NULL)
+            return;
         if (sem_close(handle) == -1)
         {
             std::perror("sem_close");
+        }
+        handle = NULL;
+        if (remove && sem_unlink(semName.c_str()) == -1)
+        {
+            std::perror("sem_unlink");
         }
     }
 
@@ -75,15 +83,6 @@ public:
         {
             const int error = errno;
             throw std::system_error(error, std::system_category(), "sem_post");
-        }
-    }
-
-    void remove()
-    {
-        if (sem_unlink(semName.c_str()) == -1)
-        {
-            const int error = errno;
-            throw std::system_error(error, std::system_category(), "sem_unlink");
         }
     }
 };
