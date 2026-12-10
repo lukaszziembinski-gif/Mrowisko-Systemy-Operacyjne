@@ -17,50 +17,21 @@
 
 #include "Semaphore.h"
 
-#define MAX_MROWKI 100
-#define SEM_NAME "/mrowki"
-#define SPICH_POJ 2
-#define TINK 0
+#define MAX_MROWKI 10
+#define SEM_NAME "spichlerz"
+#define SPICH_CAP 2
+#define TINK 1
 #define MAX_ITER 10
-#define MAX_T_PRACY 2
+#define MAX_T_WORK 2
 
-void shoutdown(std::unordered_set<pid_t> &childList)
-{
-    for (auto it = childList.begin(); it != childList.end();)
-    {
-        if (kill(*it, SIGTERM) == -1)
-        {
-            perror("kill child");
-            it = childList.erase(it);
-        }
-        else
-        {
-            it++;
-        }
-    }
-    while (!childList.empty())
-    {
-        pid_t resoult = waitpid(-1, NULL, 0);
-
-        if (resoult > 0)
-        {
-            childList.erase(resoult);
-            std::cout << "krolowa:Proces " << resoult << " zakonczyl sie po smierci krolowej" << std::endl;
-            continue;
-        }
-        if (resoult == -1)
-        {
-            const int error = errno;
-            throw std::system_error(error, std::system_category(), "Nie udalo sie zwolnic wszystkich procesow");
-        }
-    }
-    std::cout << "krolowa:Wszystkie procesy zostaly zakonczone" << std::endl;
-}
+void reapWorkers(std::unordered_set<int> &childList);
+void shoutdown(std::unordered_set<pid_t> &childList);
+pid_t startMrowka(const sigset_t &old_mask);
 
 int main()
 {
     std::unordered_set<pid_t> childList;
-    std::size_t nowaMaksymalnaLiczbaMrowek = MAX_MROWKI;
+    std::size_t newMaxNumberOfMrowka = MAX_MROWKI;
 
     sigset_t old_mask;
     sigset_t set;
@@ -95,7 +66,7 @@ int main()
         return 1;
     }
 
-    semaphore sem(SEM_NAME, O_CREAT | O_EXCL, 0600, SPICH_POJ);
+    semaphore sem(SEM_NAME, O_CREAT | O_EXCL, 0600, SPICH_CAP);
     struct timespec timeout = {.tv_sec = TINK, .tv_nsec = 0};
 
     for (;;)
@@ -103,8 +74,8 @@ int main()
         switch (sigtimedwait(&set, NULL, &timeout))
         {
         case SIGUSR1:
-            nowaMaksymalnaLiczbaMrowek += 2;
-            std::cout << "krolowa:Otrzymano sygnal SIGUSR1 oebcna liczba mrowek" << nowaMaksymalnaLiczbaMrowek << std::endl;
+            newMaxNumberOfMrowka += 2;
+            std::cout << "krolowa:Otrzymano sygnal SIGUSR1 Nowy limit mrowek" << newMaxNumberOfMrowka << std::endl;
             continue;
         case SIGTERM:
         case SIGINT:
@@ -114,20 +85,7 @@ int main()
             return 0;
         case SIGCHLD:
         {
-            pid_t resolut;
-            while ((resolut = waitpid(-1, NULL, WNOHANG)) != 0)
-            {
-                if (resolut > 0)
-                {
-                    childList.erase(resolut);
-                    std::cout << "krolowa:Proces " << resolut << " zakonczyl sie" << std::endl;
-                    continue;
-                }
-                if (resolut == -1)
-                {
-                    break;
-                }
-            }
+            reapWorkers(childList);
             continue;
         }
         case -1:
@@ -148,54 +106,111 @@ int main()
         }
         };
 
-        if (childList.size() == nowaMaksymalnaLiczbaMrowek)
+        if (childList.size() == newMaxNumberOfMrowka)
         {
-            std::cout << "krolowa:Osiagnieto pelne mrowisko: " << childList.size() << std::endl;
+            std::cout << "krolowa:Osiagnieto limit mrowek: " << childList.size() << std::endl;
             continue;
         }
 
-        pid_t pid = fork();
-        if (pid == 0)
-        {
-            if (setpgid(0, 0) == -1)
-            {
-                std::cout << "krolowa:Polecenie setpgid(0,0) zwrocilo blad" << std::endl;
-                _exit(1);
-            }
-            if (sigprocmask(SIG_SETMASK, &old_mask, nullptr) == -1)
-            {
-                std::cout << "krolowa:Polecenie sigprocmask(SIG_SETMASK) zwrocilo blad" << std::endl;
-                _exit(1);
-            }
+        pid_t pid = startMrowka(old_mask);
 
-            char worker[] = "mrowka";
-            char semaphore_name[] = SEM_NAME;
-
-            srand(time(NULL));
-            int iteration = rand() % MAX_ITER;
-            int timeOfWork = rand() % MAX_T_PRACY;
-            std::string iteration_arg = std::to_string(iteration);
-            std::string work_time_arg = std::to_string(timeOfWork);
-
-            char *args[] = {worker, semaphore_name, iteration_arg.data(), work_time_arg.data(), nullptr};
-
-            execv("./mrowka", args);
-            std::cout << "krolowa:Polecenie execv() zwrocilo blad" << std::endl;
-            perror("execv");
-            return 1;
-        }
-
-        else if (pid < 0)
+        if (pid < 0)
         {
             std::cout << "krolowa:Funkcja fork nie powiodla sie Kod bledu:" << pid;
             perror("fork");
             break;
         }
-        std::cout << "krolowa:Proces " << pid << " zostal utowrzony" << std::endl;
+        std::cout << "krolowa:Proces " << pid << " zostal utworzony" << std::endl;
         childList.insert(pid);
     }
 
     shoutdown(childList);
     std::cout << "krolowa:Koniec procesu" << std::endl;
     return 0;
+}
+
+pid_t startMrowka(const sigset_t &old_mask)
+{
+
+    pid_t pid = fork();
+    if (pid == 0)
+    {
+        if (setpgid(0, 0) == -1)
+        {
+            std::cout << "krolowa:Polecenie setpgid(0,0) zwrocilo blad" << std::endl;
+            _exit(1);
+        }
+        if (sigprocmask(SIG_SETMASK, &old_mask, nullptr) == -1)
+        {
+            std::cout << "krolowa:Polecenie sigprocmask(SIG_SETMASK) zwrocilo blad" << std::endl;
+            _exit(1);
+        }
+
+        char worker[] = "mrowka";
+        char semaphore_name[] = SEM_NAME;
+
+        srand(time(NULL));
+        int iteration = rand() % MAX_ITER;
+        int timeOfWork = rand() % MAX_T_WORK;
+        std::string iteration_arg = std::to_string(iteration);
+        std::string work_time_arg = std::to_string(timeOfWork);
+
+        char *args[] = {worker, semaphore_name, iteration_arg.data(), work_time_arg.data(), nullptr};
+
+        execv("./mrowka", args);
+        std::cout << "krolowa:Polecenie execv() zwrocilo blad" << std::endl;
+        perror("execv");
+    }
+    return pid;
+}
+
+void reapWorkers(std::unordered_set<int> &childList)
+{
+    pid_t result;
+    while ((result = waitpid(-1, NULL, WNOHANG)) != 0)
+    {
+        if (result > 0)
+        {
+            childList.erase(result);
+            std::cout << "krolowa:Proces " << result << " zakonczyl sie" << std::endl;
+            continue;
+        }
+        if (result == -1)
+        {
+            break;
+        }
+    }
+}
+
+void shoutdown(std::unordered_set<pid_t> &childList)
+{
+    for (auto it = childList.begin(); it != childList.end();)
+    {
+        if (kill(*it, SIGTERM) == -1)
+        {
+            perror("kill child");
+            it = childList.erase(it);
+        }
+        else
+        {
+            it++;
+        }
+    }
+    while (!childList.empty())
+    {
+        pid_t result = waitpid(-1, NULL, 0);
+
+        if (result > 0)
+        {
+            childList.erase(result);
+            std::cout << "krolowa:Proces " << result << " zakonczyl sie po smierci krolowej" << std::endl;
+            continue;
+        }
+        if (result == -1)
+        {
+            const int error = errno;
+            throw std::system_error(error, std::system_category(), "Nie udalo sie zwolnic wszystkich procesow");
+        }
+    }
+    std::cout << "krolowa:Wszystkie procesy zostaly zakonczone" << std::endl;
 }
